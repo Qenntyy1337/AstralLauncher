@@ -67,9 +67,19 @@ async fn run_install(deps: &JobDeps, dl: &Arc<Downloader>) -> Result<()> {
     );
     log(deps, "Получение манифеста версий Mojang");
     let manifest = cache.version_manifest(dl).await?;
-    let entry = manifest
-        .find(&cfg.game_version)
-        .ok_or_else(|| anyhow!("Версия {} не найдена в манифесте Mojang", cfg.game_version))?;
+    let wanted = cfg.game_version.clone();
+    let mut entry = manifest.find(&wanted);
+    if entry.is_none() {
+        let fallback = manifest.latest.release.clone();
+        log(
+            deps,
+            format!(
+                "Версия {wanted} не найдена в манифесте Mojang, использую последний релиз {fallback}"
+            ),
+        );
+        entry = manifest.find(&fallback);
+    }
+    let entry = entry.ok_or_else(|| anyhow!("Версия {wanted} не найдена в манифесте Mojang"))?;
     log(
         deps,
         format!("Найдена версия {} (тип {})", entry.id, entry.kind),
@@ -92,26 +102,23 @@ async fn run_install(deps: &JobDeps, dl: &Arc<Downloader>) -> Result<()> {
                 deps,
                 format!(
                     "Получение профиля Fabric Loader {} для {}",
-                    cfg.fabric_loader, cfg.game_version
+                    cfg.fabric_loader, entry.id
                 ),
             );
             let profile = cache
-                .fabric_profile(dl, &cfg.game_version, &cfg.fabric_loader)
+                .fabric_profile(dl, &entry.id, &cfg.fabric_loader)
                 .await
                 .context("профиль Fabric")?;
             version_id = profile.id.clone();
             main_class = profile.main_class.clone();
+            let inherits = profile.inherits_from.clone();
+            fabric_profile = Some(profile);
             log(
                 deps,
                 format!(
-                    "Fabric подключён: id {version_id}, mainClass {main_class}, наследует {}",
-                    fabric_profile
-                        .as_ref()
-                        .map(|p| p.inherits_from.clone())
-                        .unwrap_or_default()
+                    "Fabric подключён: id {version_id}, mainClass {main_class}, наследует {inherits}"
                 ),
             );
-            fabric_profile = Some(profile);
         }
         ProfileKind::Vanilla => {
             log(deps, "Выбран профиль Vanilla");

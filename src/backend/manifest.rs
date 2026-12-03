@@ -48,15 +48,6 @@ impl ManifestRoot {
     pub fn find(&self, id: &str) -> Option<ManifestEntry> {
         self.versions.iter().find(|v| v.id == id).cloned()
     }
-
-    pub fn stable_release_ids(&self, limit: usize) -> Vec<String> {
-        self.versions
-            .iter()
-            .filter(|v| v.kind == "release")
-            .take(limit)
-            .map(|v| v.id.clone())
-            .collect()
-    }
 }
 
 #[derive(Debug, Deserialize, Clone)]
