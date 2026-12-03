@@ -1,0 +1,32 @@
+{
+  "icons": [
+    "alert",
+    "check",
+    "cpu",
+    "download",
+    "folder-open",
+    "folder-plus",
+    "gamepad",
+    "hard-drive",
+    "image",
+    "link",
+    "logo",
+    "memory",
+    "minus",
+    "monitor",
+    "package",
+    "panel-left",
+    "panel-right",
+    "play",
+    "puzzle",
+    "refresh",
+    "scroll",
+    "settings",
+    "shield",
+    "terminal",
+    "trash",
+    "user",
+    "x"
+  ],
+  "count": 27
+}
