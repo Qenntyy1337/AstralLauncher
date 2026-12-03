@@ -25,15 +25,41 @@ jobs:
       - name: Build release
         run: cargo build --release
 
-      - name: Pack
+      - name: Generate installer icon
+        run: python scripts/make_ico.py
+
+      - name: Build installer with Inno Setup
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path dist | Out-Null
-          Copy-Item target/release/astral-launcher.exe dist/AstralLauncher.exe
-          Compress-Archive -Path dist/AstralLauncher.exe -DestinationPath AstralLauncher-windows-x64.zip
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "ISCC not found, installing Inno Setup via Chocolatey"
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe was not found" }
+          & $iscc installer\astral-setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Pack portable zip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path dist\portable | Out-Null
+          Copy-Item target\release\launcher.exe dist\portable\launcher.exe
+          Compress-Archive -Path dist\portable\launcher.exe -DestinationPath dist\launcher-windows-x64.zip
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: astral-client-windows
+          path: |
+            dist/launcher-setup.exe
+            dist/launcher-windows-x64.zip
+          if-no-files-found: error
 
       - name: Publish
         uses: softprops/action-gh-release@v2
         with:
-          files: AstralLauncher-windows-x64.zip
+          files: |
+            dist/launcher-setup.exe
+            dist/launcher-windows-x64.zip
           generate_release_notes: true

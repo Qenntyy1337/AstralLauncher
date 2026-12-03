@@ -39,9 +39,34 @@ jobs:
       - name: Build release
         run: cargo build --release
 
-      - name: Upload artifact
+      - name: Generate installer icon
+        if: runner.os == 'Windows'
+        run: python scripts/make_ico.py
+
+      - name: Build installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            Write-Host "ISCC not found, installing Inno Setup via Chocolatey"
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "Inno Setup 6 ISCC.exe was not found" }
+          & $iscc installer\astral-setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
+      - name: Upload launcher artifact
         uses: actions/upload-artifact@v4
         with:
-          name: astral-launcher-${{ matrix.os }}
-          path: target/release/astral-launcher${{ runner.os == 'Windows' && '.exe' || '' }}
+          name: launcher-${{ matrix.os }}
+          path: target/release/launcher${{ runner.os == 'Windows' && '.exe' || '' }}
+          if-no-files-found: error
+
+      - name: Upload installer artifact
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-setup-windows
+          path: dist/launcher-setup.exe
           if-no-files-found: error
