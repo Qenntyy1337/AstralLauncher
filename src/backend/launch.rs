@@ -10,7 +10,7 @@ use super::manifest::{rules_allowed, ArgEntry, VanillaVersion};
 use super::paths::Paths;
 use super::Event;
 
-pub const LAUNCHER_NAME: &str = "AstralLauncher";
+pub const LAUNCHER_NAME: &str = "Astral Client";
 pub const LAUNCHER_VERSION: &str = "1.0.0";
 
 #[cfg(windows)]

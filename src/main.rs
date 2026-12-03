@@ -25,7 +25,7 @@ fn main() -> Result<(), eframe::Error> {
     };
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("AstralLauncher")
+            .with_title("Astral Client")
             .with_inner_size([1080.0, 680.0])
             .with_min_inner_size([940.0, 600.0])
             .with_decorations(false)
@@ -33,7 +33,7 @@ fn main() -> Result<(), eframe::Error> {
         ..Default::default()
     };
     eframe::run_native(
-        "AstralLauncher",
+        "astral-client",
         native_options,
         Box::new(move |cc| {
             Ok(Box::new(app::App::new(cc, cfg, paths, runtime)) as Box<dyn eframe::App>)

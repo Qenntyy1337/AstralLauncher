@@ -57,7 +57,7 @@ pub enum Event {
     Error(String),
     Launched(u32),
     ProcessExited(Option<i32>),
-    Versions(Vec<String>, String, String),
+    LoaderVersion(String),
     ModsChanged,
     ClientImported { as_mod: bool },
     CloseWindow,

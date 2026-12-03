@@ -25,9 +25,12 @@ pub enum ProfileKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum WallpaperChoice {
-    Nebula,
-    DeepSpace,
-    MidnightGrid,
+    #[serde(alias = "nebula")]
+    WinterForest,
+    #[serde(alias = "deep_space")]
+    WinterEvening,
+    #[serde(alias = "midnight_grid")]
+    WinterNight,
     Custom,
 }
 
@@ -68,7 +71,7 @@ impl Default for Config {
             java_path: String::new(),
             java_feature: 25,
             fabric_loader: DEFAULT_FABRIC_LOADER.to_string(),
-            wallpaper: WallpaperChoice::Nebula,
+            wallpaper: WallpaperChoice::WinterForest,
             custom_wallpaper: None,
             wallpaper_enabled: true,
             close_after_launch: false,
