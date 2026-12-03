@@ -209,9 +209,9 @@ fn wallpaper_picker(ui: &mut Ui, app: &mut App) {
     ui.add_space(6.0);
     ui.horizontal(|row| {
         for (index, (choice, label)) in [
-            (WallpaperChoice::Nebula, "Млечный путь"),
-            (WallpaperChoice::DeepSpace, "Звёздное поле"),
-            (WallpaperChoice::MidnightGrid, "Тёмные скалы"),
+            (WallpaperChoice::WinterForest, "Зимний лес"),
+            (WallpaperChoice::WinterEvening, "Зимний вечер"),
+            (WallpaperChoice::WinterNight, "Зимняя ночь"),
         ]
         .into_iter()
         .enumerate()
@@ -299,7 +299,7 @@ fn wallpaper_picker(ui: &mut Ui, app: &mut App) {
             ));
             let reset = row.add(egui::Button::new(RichText::new("Сбросить").size(12.5)));
             if reset.clicked() {
-                app.cfg.wallpaper = WallpaperChoice::Nebula;
+                app.cfg.wallpaper = WallpaperChoice::WinterForest;
                 app.touch();
             }
         }

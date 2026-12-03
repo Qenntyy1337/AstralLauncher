@@ -52,7 +52,7 @@ fn left_column(app: &mut App, ui: &mut Ui) {
             widgets::card(scroll, |card_ui| {
                 card_ui.label(
                     RichText::new(
-                        "AstralLauncher — компактный лаунчер на Rust для Minecraft 26.3 и Fabric 26.3. \
+                        "Astral Client — компактный лаунчер на Rust для Minecraft 26.3 и Fabric 26.3. \
                         Лаунчер сам скачивает версию игры, библиотеки, ресурсы и Java-рантайм, проверяет \
                         целостность файлов по SHA-1 и хранит всё в одной папке установки. Моды для Fabric \
                         включаются и выключаются прямо из вкладки «Моды», а прогресс загрузки виден в \
@@ -157,56 +157,30 @@ fn right_column(app: &mut App, ui: &mut Ui) {
             widgets::card(scroll, |card_ui| {
                 widgets::card_title(card_ui, "ПРОФИЛЬ");
                 card_ui.add_space(6.0);
-                let mut changed = false;
-                let game_version = app.cfg.game_version.clone();
-                egui::ComboBox::from_id_salt("astral-profile")
-                    .selected_text(match app.cfg.profile {
-                        ProfileKind::Fabric => format!("Fabric {game_version}"),
-                        ProfileKind::Vanilla => format!("Vanilla {game_version}"),
-                        ProfileKind::Custom => "Свой клиент".to_string(),
-                    })
-                    .width(card_ui.available_width() - 8.0)
-                    .show_ui(card_ui, |combo| {
-                        changed |= combo
-                            .selectable_value(
-                                &mut app.cfg.profile,
-                                ProfileKind::Fabric,
-                                format!("Fabric {game_version}"),
-                            )
-                            .changed();
-                        changed |= combo
-                            .selectable_value(
-                                &mut app.cfg.profile,
-                                ProfileKind::Vanilla,
-                                format!("Vanilla {game_version}"),
-                            )
-                            .changed();
-                        changed |= combo
-                            .selectable_value(
-                                &mut app.cfg.profile,
-                                ProfileKind::Custom,
-                                "Свой клиент (полный jar)",
-                            )
-                            .changed();
+                card_ui.horizontal(|row| {
+                    row.add(Icons::shield(16.0, theme::ACCENT));
+                    row.add_space(8.0);
+                    row.label(
+                        RichText::new(match app.cfg.profile {
+                            ProfileKind::Custom => "Свой клиент".to_string(),
+                            _ => format!("Fabric {}", app.cfg.game_version),
+                        })
+                        .font(theme::bold_font(16.0))
+                        .color(theme::TEXT),
+                    );
+                    row.with_layout(Layout::right_to_left(egui::Align::Center), |right| {
+                        right.label(
+                            RichText::new(format!("Fabric Loader {}", app.loader_version))
+                                .size(12.0)
+                                .color(theme::TEXT_FAINT),
+                        );
                     });
-                let versions = app.release_versions.clone();
-                egui::ComboBox::from_id_salt("astral-game-version")
-                    .selected_text(game_version.clone())
-                    .width(card_ui.available_width() - 8.0)
-                    .show_ui(card_ui, |combo| {
-                        for version in &versions {
-                            changed |= combo
-                                .selectable_value(&mut app.cfg.game_version, version.clone(), version.clone())
-                                .changed();
-                        }
-                    });
-                if changed {
-                    app.touch();
-                    if !app.phase.busy() {
-                        app.phase = Phase::Idle;
-                    }
-                    app.push_log(format!("Выбрана версия: {}", app.cfg.game_version));
-                }
+                });
+                card_ui.add_space(2.0);
+                widgets::hint(
+                    card_ui,
+                    "Версия одна и зафиксирована навсегда: Minecraft 26.3 с Fabric 26.3. Списков выбора больше нет: установка и запуск одной кнопкой.",
+                );
                 card_ui.add_space(6.0);
                 if mods::fabric_api_present(&app.mods_cache) {
                     widgets::chip(
@@ -227,13 +201,10 @@ fn right_column(app: &mut App, ui: &mut Ui) {
                 widgets::hint(
                     card_ui,
                     match app.cfg.profile {
-                        ProfileKind::Fabric => {
-                            "Fabric Loader запускает игру через KnotClient и подключает моды из папки mods."
-                        }
-                        ProfileKind::Vanilla => "Запуск ванильной версии без модов.",
                         ProfileKind::Custom => {
                             "Игра запускается с импортированным jar вместо стандартного клиента Minecraft."
                         }
+                        _ => "Fabric Loader запускает игру через KnotClient и подключает моды из папки mods.",
                     },
                 );
             });
