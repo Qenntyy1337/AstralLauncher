@@ -57,6 +57,17 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 app.push_log("Список модов обновлён");
             }
             refresh.on_hover_text("Обновить список");
+
+            let open_dir = widgets::icon_button(
+                right,
+                Icons::folder_open(17.0, theme::TEXT),
+                theme::HOVER,
+                Vec2::new(34.0, 30.0),
+            );
+            if open_dir.clicked() {
+                app.open_mods_dir();
+            }
+            open_dir.on_hover_text("Открыть папку модов");
         });
     });
     ui.add_space(6.0);
