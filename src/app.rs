@@ -1,16 +1,16 @@
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use anyhow::{Context, Result};
 use eframe::egui::{
-    self, Color32, Id, LayerId, Order, Rect, RichText, TextureHandle, TextureOptions, Vec2,
-    ViewportCommand,
+    self, Color32, Rect, RichText, TextureHandle, TextureOptions, Vec2, ViewportCommand,
 };
 
-use crate::backend::config::{Config, TabSide, WallpaperChoice};
+use crate::backend::config::{Config, ProfileKind, TabSide, WallpaperChoice};
 use crate::backend::downloader::{Downloader, Tracker};
 use crate::backend::install::{install_and_launch, JobDeps};
 use crate::backend::manifest::ManifestCache;
@@ -47,6 +47,7 @@ pub struct App {
     pub release_versions: Vec<String>,
     pub latest_release: String,
     pub wallpaper_texture: Option<TextureHandle>,
+    pub wallpaper_previews: [Option<TextureHandle>; 3],
     pub wallpaper_key: String,
     pub wallpaper_failed: bool,
     pub dirty: bool,
@@ -59,7 +60,12 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext, cfg: Config, paths: Paths, rt: tokio::runtime::Runtime) -> Self {
+    pub fn new(
+        cc: &eframe::CreationContext,
+        cfg: Config,
+        paths: Paths,
+        rt: tokio::runtime::Runtime,
+    ) -> Self {
         theme::install(&cc.egui_ctx);
         egui_extras::install_image_loaders(&cc.egui_ctx);
         let (events_tx, events_rx) = channel::<Event>();
@@ -70,6 +76,7 @@ impl App {
         let profile_label = match cfg.profile {
             crate::backend::config::ProfileKind::Fabric => "Fabric",
             crate::backend::config::ProfileKind::Vanilla => "Vanilla",
+            crate::backend::config::ProfileKind::Custom => "Свой клиент",
         };
         let mut app = App {
             events_rx,
@@ -86,6 +93,7 @@ impl App {
             release_versions: vec![cfg.game_version.clone()],
             latest_release: String::new(),
             wallpaper_texture: None,
+            wallpaper_previews: [None, None, None],
             wallpaper_key: String::new(),
             wallpaper_failed: false,
             dirty: false,
@@ -167,8 +175,7 @@ impl App {
 
     pub fn push_log(&mut self, text: impl Into<String>) {
         let text = text.into();
-        self.logs
-            .push_back(format!("[{}] {text}", timestamp()));
+        self.logs.push_back(format!("[{}] {text}", timestamp()));
         while self.logs.len() > 400 {
             self.logs.pop_front();
         }
@@ -309,6 +316,36 @@ impl App {
         }
     }
 
+    pub fn import_client(&mut self) {
+        let Some(file) = rfd::FileDialog::new()
+            .set_title("Выберите jar своего клиента")
+            .add_filter("Java архив", &["jar"])
+            .pick_file()
+        else {
+            return;
+        };
+        let paths = self.paths.clone();
+        let tx = self.events_tx.clone();
+        self.push_log(format!("Импорт клиента: {}", file.display()));
+        self.rt.spawn(async move {
+            let source = file.clone();
+            let outcome =
+                tokio::task::spawn_blocking(move || import_client_file(&paths, &source)).await;
+            match outcome {
+                Ok(Ok((message, as_mod))) => {
+                    let _ = tx.send(Event::Log(message));
+                    let _ = tx.send(Event::ClientImported { as_mod });
+                }
+                Ok(Err(err)) => {
+                    let _ = tx.send(Event::Error(format!("Импорт клиента не удался: {err:#}")));
+                }
+                Err(err) => {
+                    let _ = tx.send(Event::Error(format!("Импорт клиента не удался: {err}")));
+                }
+            }
+        });
+    }
+
     fn handle_event(&mut self, ctx: &egui::Context, event: Event) {
         match event {
             Event::Phase(phase) => self.phase = phase,
@@ -339,11 +376,52 @@ impl App {
                 self.rescan_mods();
             }
             Event::ModsChanged => self.rescan_mods(),
+            Event::ClientImported { as_mod } => {
+                if as_mod {
+                    self.rescan_mods();
+                } else {
+                    self.cfg.profile = ProfileKind::Custom;
+                    self.touch();
+                    self.push_log("Профиль переключён на «Свой клиент»");
+                }
+            }
             Event::CloseWindow => ctx.send_viewport_cmd(ViewportCommand::Close),
         }
     }
 
     fn ensure_wallpaper(&mut self, ctx: &egui::Context) {
+        if self.wallpaper_previews.iter().all(Option::is_none) {
+            let sources: [(&str, &[u8]); 3] = [
+                (
+                    "astral-preview-nebula",
+                    include_bytes!("../assets/wallpapers/nebula.jpg"),
+                ),
+                (
+                    "astral-preview-deep-space",
+                    include_bytes!("../assets/wallpapers/deep-space.jpg"),
+                ),
+                (
+                    "astral-preview-midnight-grid",
+                    include_bytes!("../assets/wallpapers/midnight-grid.jpg"),
+                ),
+            ];
+            for (index, (name, bytes)) in sources.into_iter().enumerate() {
+                if let Ok(decoded) = image::load_from_memory(bytes) {
+                    let rgba = decoded.to_rgba8();
+                    let small = image::imageops::resize(
+                        &rgba,
+                        320,
+                        200,
+                        image::imageops::FilterType::Triangle,
+                    );
+                    let size = [small.width() as usize, small.height() as usize];
+                    let color_image =
+                        egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
+                    self.wallpaper_previews[index] =
+                        Some(ctx.load_texture(name, color_image, TextureOptions::LINEAR));
+                }
+            }
+        }
         if !self.cfg.wallpaper_enabled {
             if self.wallpaper_texture.is_some() || !self.wallpaper_key.is_empty() {
                 self.wallpaper_texture = None;
@@ -364,8 +442,8 @@ impl App {
                     .unwrap_or_default()
             ),
         };
-        let needs_rebuild =
-            self.wallpaper_key != key || (self.wallpaper_texture.is_none() && !self.wallpaper_failed);
+        let needs_rebuild = self.wallpaper_key != key
+            || (self.wallpaper_texture.is_none() && !self.wallpaper_failed);
         if !needs_rebuild {
             return;
         }
@@ -391,11 +469,8 @@ impl App {
                 round_corners(&mut rgba, WALLPAPER_RADIUS);
                 let size = [rgba.width() as usize, rgba.height() as usize];
                 let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
-                self.wallpaper_texture = Some(ctx.load_texture(
-                    "astral-wallpaper",
-                    color_image,
-                    TextureOptions::LINEAR,
-                ));
+                self.wallpaper_texture =
+                    Some(ctx.load_texture("astral-wallpaper", color_image, TextureOptions::LINEAR));
                 self.wallpaper_failed = false;
             }
             Err(err) => {
@@ -406,10 +481,9 @@ impl App {
         }
     }
 
-    fn paint_background(&mut self, ctx: &egui::Context) {
-        self.ensure_wallpaper(ctx);
-        let painter = ctx.layer_painter(LayerId::new(Order::Background, Id::new("astral-bg")));
-        let screen = ctx.screen_rect();
+    pub fn paint_wallpaper_on(&self, ui: &mut egui::Ui) {
+        let screen = ui.ctx().screen_rect();
+        let painter = ui.painter_at(screen);
         painter.rect_filled(screen, egui::Rounding::same(16.0), theme::BASE);
         if !self.cfg.wallpaper_enabled {
             return;
@@ -434,6 +508,7 @@ impl App {
         egui::TopBottomPanel::top("astral-titlebar")
             .frame(egui::Frame::none())
             .show(ctx, |ui| {
+                self.paint_wallpaper_on(ui);
                 let mut titlebar_rect = ui.available_rect_before_wrap();
                 titlebar_rect.set_height(44.0);
                 let drag = ui.allocate_rect(titlebar_rect, egui::Sense::click_and_drag());
@@ -447,13 +522,20 @@ impl App {
                 ui.allocate_new_ui(egui::UiBuilder::new().max_rect(titlebar_rect), |inner| {
                     inner.with_layout(egui::Layout::right_to_left(egui::Align::Center), |row| {
                         row.add_space(12.0);
-                        let close = widgets_public_icon_button(row, Icons::x(15.0, theme::TEXT), theme::BAD_SOFT);
+                        let close = widgets_public_icon_button(
+                            row,
+                            Icons::x(15.0, theme::TEXT),
+                            theme::BAD_SOFT,
+                        );
                         if close.clicked() {
                             ctx.send_viewport_cmd(ViewportCommand::Close);
                         }
                         close.on_hover_text("Закрыть");
-                        let minimize =
-                            widgets_public_icon_button(row, Icons::minus(15.0, theme::TEXT), theme::HOVER);
+                        let minimize = widgets_public_icon_button(
+                            row,
+                            Icons::minus(15.0, theme::TEXT),
+                            theme::HOVER,
+                        );
                         if minimize.clicked() {
                             ctx.send_viewport_cmd(ViewportCommand::Minimized(true));
                         }
@@ -486,82 +568,140 @@ impl App {
         panel
             .resizable(false)
             .exact_width(92.0)
-            .frame(egui::Frame::none().inner_margin(egui::Margin::symmetric(9.0, 10.0)))
+            .frame(egui::Frame::none())
             .show(ctx, |ui| {
-                ui.add_space(2.0);
-                for (tab, label) in [
-                    (Tab::Play, "Игра"),
-                    (Tab::Mods, "Моды"),
-                    (Tab::Settings, "Настройки"),
-                ] {
-                    let selected = self.tab == tab;
-                    let tint = if selected { theme::ACCENT } else { theme::TEXT_DIM };
-                    let label_color = if selected { theme::TEXT } else { theme::TEXT_FAINT };
-                    let icon = match tab {
-                        Tab::Play => Icons::game(22.0, tint),
-                        Tab::Mods => Icons::package(22.0, tint),
-                        Tab::Settings => Icons::settings(22.0, tint),
-                    };
-                    let (rect, response) =
-                        ui.allocate_exact_size(Vec2::new(72.0, 60.0), egui::Sense::click());
-                    if selected {
-                        ui.painter()
-                            .rect_filled(rect, egui::Rounding::same(12.0), theme::ACCENT_SOFT);
-                        let bar_x = match side {
-                            TabSide::Left => rect.left_top().x + 2.0,
-                            TabSide::Right => rect.right_top().x - 5.0,
+                self.paint_wallpaper_on(ui);
+                let inner_rect = ui.max_rect().shrink2(egui::Vec2::new(9.0, 10.0));
+                ui.allocate_new_ui(egui::UiBuilder::new().max_rect(inner_rect), |ui| {
+                    ui.add_space(2.0);
+                    for (tab, label) in [
+                        (Tab::Play, "Игра"),
+                        (Tab::Mods, "Моды"),
+                        (Tab::Settings, "Настройки"),
+                    ] {
+                        let selected = self.tab == tab;
+                        let tint = if selected {
+                            theme::ACCENT
+                        } else {
+                            theme::TEXT_DIM
                         };
-                        let bar = Rect::from_min_size(
-                            egui::Pos2::new(bar_x, rect.top() + 14.0),
-                            Vec2::new(3.0, 32.0),
-                        );
-                        ui.painter().rect_filled(bar, egui::Rounding::same(2.0), theme::ACCENT);
-                    } else if response.hovered() {
-                        ui.painter().rect_filled(
-                            rect,
-                            egui::Rounding::same(12.0),
-                            Color32::from_rgba_unmultiplied(255, 255, 255, 12),
-                        );
-                    }
-                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |inner| {
-                        inner.with_layout(egui::Layout::top_down(egui::Align::Center), |column| {
-                            column.add_space(10.0);
-                            column.add(icon);
-                            column.add_space(6.0);
-                            column.label(RichText::new(label).size(11.5).color(label_color));
+                        let label_color = if selected {
+                            theme::TEXT
+                        } else {
+                            theme::TEXT_FAINT
+                        };
+                        let icon = match tab {
+                            Tab::Play => Icons::game(22.0, tint),
+                            Tab::Mods => Icons::package(22.0, tint),
+                            Tab::Settings => Icons::settings(22.0, tint),
+                        };
+                        let (rect, response) =
+                            ui.allocate_exact_size(Vec2::new(72.0, 60.0), egui::Sense::click());
+                        if selected {
+                            ui.painter().rect_filled(
+                                rect,
+                                egui::Rounding::same(12.0),
+                                theme::ACCENT_SOFT,
+                            );
+                            let bar_x = match side {
+                                TabSide::Left => rect.left_top().x + 2.0,
+                                TabSide::Right => rect.right_top().x - 5.0,
+                            };
+                            let bar = Rect::from_min_size(
+                                egui::Pos2::new(bar_x, rect.top() + 14.0),
+                                Vec2::new(3.0, 32.0),
+                            );
+                            ui.painter()
+                                .rect_filled(bar, egui::Rounding::same(2.0), theme::ACCENT);
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(
+                                rect,
+                                egui::Rounding::same(12.0),
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 12),
+                            );
+                        }
+                        ui.allocate_new_ui(egui::UiBuilder::new().max_rect(rect), |inner| {
+                            inner.with_layout(
+                                egui::Layout::top_down(egui::Align::Center),
+                                |column| {
+                                    column.add_space(10.0);
+                                    column.add(icon);
+                                    column.add_space(6.0);
+                                    column
+                                        .label(RichText::new(label).size(11.5).color(label_color));
+                                },
+                            );
                         });
-                    });
-                    if response.clicked() {
-                        self.tab = tab;
+                        if response.clicked() {
+                            self.tab = tab;
+                        }
                     }
-                }
+                });
             });
     }
 
     fn show_content(&mut self, ctx: &egui::Context) {
         let tab = self.tab;
         egui::CentralPanel::default()
-            .frame(
-                egui::Frame::none()
-                    .inner_margin(egui::Margin {
-                        left: 16.0,
-                        right: 16.0,
-                        top: 4.0,
-                        bottom: 14.0,
-                    }),
-            )
+            .frame(egui::Frame::none())
             .show(ctx, |ui| {
-                match tab {
-                    Tab::Play => play::show(self, ui),
-                    Tab::Mods => mods_tab::show(self, ui),
-                    Tab::Settings => settings::show(self, ui),
-                }
+                self.paint_wallpaper_on(ui);
+                let outer = ui.max_rect();
+                let inner_rect = egui::Rect::from_min_max(
+                    egui::Pos2::new(outer.left() + 16.0, outer.top() + 4.0),
+                    egui::Pos2::new(outer.right() - 16.0, outer.bottom() - 14.0),
+                );
+                ui.allocate_new_ui(
+                    egui::UiBuilder::new().max_rect(inner_rect),
+                    |content| match tab {
+                        Tab::Play => play::show(self, content),
+                        Tab::Mods => mods_tab::show(self, content),
+                        Tab::Settings => settings::show(self, content),
+                    },
+                );
             });
     }
 }
 
-fn widgets_public_icon_button(ui: &mut egui::Ui, image: egui::Image, hover_fill: Color32) -> eframe::egui::Response {
+fn widgets_public_icon_button(
+    ui: &mut egui::Ui,
+    image: egui::Image,
+    hover_fill: Color32,
+) -> eframe::egui::Response {
     crate::ui::widgets::icon_button(ui, image, hover_fill, Vec2::new(34.0, 28.0))
+}
+
+fn import_client_file(paths: &Paths, source: &Path) -> Result<(String, bool)> {
+    let file_name = source
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .context("у файла нет имени")?;
+    if mods::contains_fabric_manifest(source) {
+        let mut message = format!("Джарка {file_name} распознана как Fabric-мод");
+        let single = [source.to_path_buf()];
+        for line in mods::add_files(&paths.mods, &single) {
+            message.push_str("; ");
+            message.push_str(&line);
+        }
+        Ok((message, true))
+    } else {
+        let dest = paths.custom_client_jar();
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("создание папки {}", parent.display()))?;
+        }
+        std::fs::copy(source, &dest)
+            .with_context(|| format!("копирование {file_name} в {}", dest.display()))?;
+        let size_mb =
+            std::fs::metadata(&dest).map(|meta| meta.len()).unwrap_or(0) as f64 / 1_048_576.0;
+        Ok((
+            format!(
+                "Полный клиент {file_name} ({size_mb:.1} МБ) скопирован в {}",
+                dest.display()
+            ),
+            false,
+        ))
+    }
 }
 
 fn timestamp() -> String {
@@ -643,7 +783,7 @@ impl eframe::App for App {
         if self.phase.busy() || self.phase == Phase::Running {
             ctx.request_repaint_after(Duration::from_millis(150));
         }
-        self.paint_background(ctx);
+        self.ensure_wallpaper(ctx);
         self.show_titlebar(ctx);
         self.show_sidebar(ctx);
         self.show_content(ctx);

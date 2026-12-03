@@ -1,3 +1,5 @@
+#![windows_subsystem = "windows"]
+
 mod app;
 mod backend;
 mod ui;
@@ -26,7 +28,6 @@ fn main() -> Result<(), eframe::Error> {
             .with_title("AstralLauncher")
             .with_inner_size([1080.0, 680.0])
             .with_min_inner_size([940.0, 600.0])
-            .with_transparent(true)
             .with_decorations(false)
             .with_icon(load_icon()),
         ..Default::default()

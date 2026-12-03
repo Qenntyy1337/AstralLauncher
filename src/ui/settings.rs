@@ -1,4 +1,6 @@
-use eframe::egui::{self, Checkbox, DragValue, Label, RichText, ScrollArea, Slider, TextEdit, Ui, Vec2};
+use eframe::egui::{
+    self, Checkbox, DragValue, Label, RichText, ScrollArea, Slider, TextEdit, Ui, Vec2,
+};
 
 use super::icons::Icons;
 use super::theme;
@@ -206,22 +208,37 @@ fn wallpaper_picker(ui: &mut Ui, app: &mut App) {
     widgets::card_title(ui, "ОБОИ");
     ui.add_space(6.0);
     ui.horizontal(|row| {
-        for (choice, label) in [
-            (WallpaperChoice::Nebula, "Nebula"),
-            (WallpaperChoice::DeepSpace, "Deep Space"),
-            (WallpaperChoice::MidnightGrid, "Midnight Grid"),
-        ] {
+        for (index, (choice, label)) in [
+            (WallpaperChoice::Nebula, "Млечный путь"),
+            (WallpaperChoice::DeepSpace, "Звёздное поле"),
+            (WallpaperChoice::MidnightGrid, "Тёмные скалы"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let selected = app.cfg.wallpaper == choice;
-            let (rect, response) = row.allocate_exact_size(Vec2::new(132.0, 76.0), egui::Sense::click());
-            row.painter().rect_filled(rect, egui::Rounding::same(10.0), theme::FIELD);
+            let (rect, response) =
+                row.allocate_exact_size(Vec2::new(132.0, 76.0), egui::Sense::click());
+            row.painter()
+                .rect_filled(rect, egui::Rounding::same(10.0), theme::FIELD);
             if selected {
-                row.painter()
-                    .rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(2.0_f32, theme::ACCENT));
+                row.painter().rect_stroke(
+                    rect,
+                    egui::Rounding::same(10.0),
+                    egui::Stroke::new(2.0_f32, theme::ACCENT),
+                );
             } else if response.hovered() {
-                row.painter()
-                    .rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.5_f32, theme::TEXT_DIM));
+                row.painter().rect_stroke(
+                    rect,
+                    egui::Rounding::same(10.0),
+                    egui::Stroke::new(1.5_f32, theme::TEXT_DIM),
+                );
             }
-            if let Some(texture) = app.wallpaper_texture.as_ref() {
+            if let Some(texture) = app
+                .wallpaper_previews
+                .get(index)
+                .and_then(|slot| slot.as_ref())
+            {
                 let image = egui::Image::from_texture(egui::load::SizedTexture::new(
                     texture.id(),
                     rect.size(),
@@ -249,7 +266,11 @@ fn wallpaper_picker(ui: &mut Ui, app: &mut App) {
                 egui::Align2::CENTER_CENTER,
                 label,
                 egui::FontId::proportional(10.5),
-                if selected { theme::ACCENT } else { theme::TEXT_FAINT },
+                if selected {
+                    theme::ACCENT
+                } else {
+                    theme::TEXT_FAINT
+                },
             );
             if response.clicked() {
                 app.cfg.wallpaper = choice;
@@ -267,17 +288,15 @@ fn wallpaper_picker(ui: &mut Ui, app: &mut App) {
             app.pick_custom_wallpaper();
         }
         if let Some(path) = app.cfg.custom_wallpaper.clone() {
-            row.add(
-                Label::new(
-                    RichText::new(
-                        path.file_name()
-                            .map(|name| name.to_string_lossy().to_string())
-                            .unwrap_or_else(|| path.display().to_string()),
-                    )
-                    .size(12.0)
-                    .color(theme::TEXT_DIM),
-                ),
-            );
+            row.add(Label::new(
+                RichText::new(
+                    path.file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_else(|| path.display().to_string()),
+                )
+                .size(12.0)
+                .color(theme::TEXT_DIM),
+            ));
             let reset = row.add(egui::Button::new(RichText::new("Сбросить").size(12.5)));
             if reset.clicked() {
                 app.cfg.wallpaper = WallpaperChoice::Nebula;

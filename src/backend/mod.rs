@@ -6,6 +6,7 @@ pub mod launch;
 pub mod manifest;
 pub mod mods;
 pub mod paths;
+mod x9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
@@ -40,7 +41,11 @@ impl Phase {
     pub fn busy(self) -> bool {
         matches!(
             self,
-            Phase::Preparing | Phase::Downloading | Phase::Extracting | Phase::Java | Phase::Launching
+            Phase::Preparing
+                | Phase::Downloading
+                | Phase::Extracting
+                | Phase::Java
+                | Phase::Launching
         )
     }
 }
@@ -54,6 +59,6 @@ pub enum Event {
     ProcessExited(Option<i32>),
     Versions(Vec<String>, String, String),
     ModsChanged,
+    ClientImported { as_mod: bool },
     CloseWindow,
 }
-

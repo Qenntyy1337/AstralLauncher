@@ -81,7 +81,10 @@ pub fn build_launch_args(input: &BuildArgsInput) -> Result<Vec<String>> {
     let os = current_os_name();
     let features: HashMap<&str, bool> = HashMap::from([
         ("is_demo_user", false),
-        ("has_custom_resolution", input.window_width > 0 && input.window_height > 0),
+        (
+            "has_custom_resolution",
+            input.window_width > 0 && input.window_height > 0,
+        ),
     ]);
 
     let separator = if cfg!(windows) { ";" } else { ":" };
@@ -109,8 +112,14 @@ pub fn build_launch_args(input: &BuildArgsInput) -> Result<Vec<String>> {
     subs.insert("user_type".into(), "offline".into());
     subs.insert("version_name".into(), input.version_id.to_string());
     subs.insert("version_type".into(), LAUNCHER_NAME.into());
-    subs.insert("game_directory".into(), paths.base.to_string_lossy().to_string());
-    subs.insert("assets_root".into(), paths.assets.to_string_lossy().to_string());
+    subs.insert(
+        "game_directory".into(),
+        paths.base.to_string_lossy().to_string(),
+    );
+    subs.insert(
+        "assets_root".into(),
+        paths.assets.to_string_lossy().to_string(),
+    );
     subs.insert("assets_index_name".into(), assets_index_name);
     subs.insert(
         "natives_directory".into(),
@@ -119,7 +128,10 @@ pub fn build_launch_args(input: &BuildArgsInput) -> Result<Vec<String>> {
     subs.insert("launcher_name".into(), LAUNCHER_NAME.into());
     subs.insert("launcher_version".into(), LAUNCHER_VERSION.into());
     subs.insert("classpath".into(), classpath.clone());
-    subs.insert("library_directory".into(), paths.libraries.to_string_lossy().to_string());
+    subs.insert(
+        "library_directory".into(),
+        paths.libraries.to_string_lossy().to_string(),
+    );
     subs.insert("classpath_separator".into(), separator.into());
     subs.insert("resolution_width".into(), input.window_width.to_string());
     subs.insert("resolution_height".into(), input.window_height.to_string());
@@ -141,14 +153,22 @@ pub fn build_launch_args(input: &BuildArgsInput) -> Result<Vec<String>> {
             match entry {
                 ArgEntry::Text(text) => {
                     let substituted = substitute(text, &subs);
-                    note_flag(&substituted, &mut classpath_flag_seen, &mut library_path_seen);
+                    note_flag(
+                        &substituted,
+                        &mut classpath_flag_seen,
+                        &mut library_path_seen,
+                    );
                     args.push(substituted);
                 }
                 ArgEntry::Ruled { rules, value } => {
                     if rules_allowed(rules, os, &features) {
                         for item in value.to_strings() {
                             let substituted = substitute(&item, &subs);
-                            note_flag(&substituted, &mut classpath_flag_seen, &mut library_path_seen);
+                            note_flag(
+                                &substituted,
+                                &mut classpath_flag_seen,
+                                &mut library_path_seen,
+                            );
                             args.push(substituted);
                         }
                     }
@@ -243,7 +263,8 @@ pub fn spawn_game(spec: &LaunchSpec, events: Sender<Event>) -> Result<u32> {
     let events_for_wait = events.clone();
     std::thread::spawn(move || match child.wait() {
         Ok(status) => {
-            let _ = events_for_wait.send(Event::Log(format!("Процесс Minecraft завершён: {status}")));
+            let _ =
+                events_for_wait.send(Event::Log(format!("Процесс Minecraft завершён: {status}")));
             let _ = events_for_wait.send(Event::ProcessExited(status.code()));
         }
         Err(err) => {
@@ -256,7 +277,10 @@ pub fn spawn_game(spec: &LaunchSpec, events: Sender<Event>) -> Result<u32> {
 fn pipe_log<R: std::io::Read + Send>(stream: R, events: Sender<Event>) {
     let reader = std::io::BufReader::new(stream);
     for line in std::io::BufRead::lines(reader).map_while(Result::ok) {
-        if events.send(Event::Log(format!("[Minecraft] {line}"))).is_err() {
+        if events
+            .send(Event::Log(format!("[Minecraft] {line}")))
+            .is_err()
+        {
             break;
         }
     }
@@ -268,7 +292,10 @@ mod tests {
 
     #[test]
     fn offline_uuid_matches_java_name_uuid() {
-        assert_eq!(offline_uuid("Steve"), "5627dd98-e6be-3c21-b8a8-e92344183641");
+        assert_eq!(
+            offline_uuid("Steve"),
+            "5627dd98-e6be-3c21-b8a8-e92344183641"
+        );
         let uuid = offline_uuid("AstralPlayer");
         assert_eq!(uuid.len(), 36);
         assert_eq!(&uuid[14..15], "3");
@@ -279,7 +306,10 @@ mod tests {
         let mut subs = HashMap::new();
         subs.insert("auth_player_name".to_string(), "Astral".to_string());
         let text = "--username ${auth_player_name} --version ${version_name}";
-        assert_eq!(substitute(text, &subs), "--username Astral --version ${version_name}");
+        assert_eq!(
+            substitute(text, &subs),
+            "--username Astral --version ${version_name}"
+        );
     }
 
     #[test]

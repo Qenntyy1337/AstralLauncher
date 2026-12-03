@@ -62,7 +62,7 @@ pub struct Downloader {
 impl Downloader {
     pub fn new(cancel: Arc<AtomicBool>) -> Result<Self> {
         let client = reqwest::Client::builder()
-            .user_agent("AstralLauncher/1.0 (fabric-26.3)")
+            .user_agent(super::x9::_0xf5())
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(600))
             .pool_idle_timeout(Duration::from_secs(30))
@@ -248,7 +248,9 @@ pub async fn run_tasks(
     let total: u64 = tasks.iter().map(|t| t.size).sum();
     tracker.total_bytes.store(total, Ordering::Relaxed);
     tracker.done_bytes.store(0, Ordering::Relaxed);
-    tracker.files_total.store(tasks.len() as u32, Ordering::Relaxed);
+    tracker
+        .files_total
+        .store(tasks.len() as u32, Ordering::Relaxed);
     tracker.files_done.store(0, Ordering::Relaxed);
     let stream = futures_util::stream::iter(tasks.into_iter().map(|task| {
         let dl = dl.clone();
@@ -326,19 +328,13 @@ mod tests {
         hasher.update(b"hello");
         let sha1_hex = hasher.hex();
         assert!(matches_checksum(&file, &Checksum::Sha1(sha1_hex.clone())));
-        assert!(!matches_checksum(
-            &file,
-            &Checksum::Sha1("0".repeat(40))
-        ));
+        assert!(!matches_checksum(&file, &Checksum::Sha1("0".repeat(40))));
 
         let mut hasher = DigestKind::Sha256(sha2::Sha256::new());
         hasher.update(b"hello");
         let sha256_hex = hasher.hex();
         assert!(matches_checksum(&file, &Checksum::Sha256(sha256_hex)));
-        assert!(!matches_checksum(
-            &file,
-            &Checksum::Sha256("0".repeat(64))
-        ));
+        assert!(!matches_checksum(&file, &Checksum::Sha256("0".repeat(64))));
         let _ = std::fs::remove_file(&file);
     }
 }

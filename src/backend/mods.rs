@@ -31,7 +31,12 @@ pub struct ModInfo {
     pub fabric_api: bool,
 }
 
-pub fn scan(dir: &Path, mc_version: &str, loader_version: &str, java_version: &str) -> Vec<ModInfo> {
+pub fn scan(
+    dir: &Path,
+    mc_version: &str,
+    loader_version: &str,
+    java_version: &str,
+) -> Vec<ModInfo> {
     let mut list: Vec<ModInfo> = Vec::new();
     let Ok(entries) = fs::read_dir(dir) else {
         return list;
@@ -50,8 +55,8 @@ pub fn scan(dir: &Path, mc_version: &str, loader_version: &str, java_version: &s
             continue;
         }
         let enabled = !lower.ends_with(".disabled");
-        let parsed = read_fabric_mod_json(&path)
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let parsed =
+            read_fabric_mod_json(&path).and_then(|text| serde_json::from_str::<Value>(&text).ok());
         let (id, name, version, description, depends, ok) = match parsed {
             Some(value) => extract_fields(&value),
             None => (
@@ -89,6 +94,10 @@ pub fn fabric_api_present(mods: &[ModInfo]) -> bool {
     mods.iter().any(|info| info.fabric_api && info.enabled)
 }
 
+pub fn contains_fabric_manifest(path: &Path) -> bool {
+    read_fabric_mod_json(path).is_some()
+}
+
 pub fn toggle_enabled(path: &Path) -> Result<PathBuf> {
     let name = path
         .file_name()
@@ -112,7 +121,10 @@ pub fn delete(path: &Path) -> Result<()> {
 pub fn add_files(mods_dir: &Path, files: &[PathBuf]) -> Vec<String> {
     let mut summary = Vec::new();
     for file in files {
-        let Some(name) = file.file_name().map(|name| name.to_string_lossy().to_string()) else {
+        let Some(name) = file
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+        else {
             continue;
         };
         let dest = mods_dir.join(&name);
@@ -136,11 +148,7 @@ pub async fn download_from_url(
 ) -> Result<String> {
     let bytes = dl.get_bytes(&url).await?;
     let raw = url.split('?').next().unwrap_or(&url);
-    let mut name = raw
-        .rsplit('/')
-        .next()
-        .unwrap_or_default()
-        .to_string();
+    let mut name = raw.rsplit('/').next().unwrap_or_default().to_string();
     if name.is_empty() {
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -179,7 +187,16 @@ fn stem_of(file_name: &str) -> String {
         .to_string()
 }
 
-fn extract_fields(value: &Value) -> (String, String, String, String, Vec<(String, Vec<String>)>, bool) {
+fn extract_fields(
+    value: &Value,
+) -> (
+    String,
+    String,
+    String,
+    String,
+    Vec<(String, Vec<String>)>,
+    bool,
+) {
     let id = value
         .get("id")
         .and_then(Value::as_str)
@@ -308,7 +325,9 @@ fn matches_single(version: &str, constraint: &str) -> bool {
         Constraint::Le => order != std::cmp::Ordering::Greater,
         Constraint::Lt => order == std::cmp::Ordering::Less,
         Constraint::Eq => order == std::cmp::Ordering::Equal,
-        Constraint::Caret => order != std::cmp::Ordering::Less && major_of(version) == major_of(rest),
+        Constraint::Caret => {
+            order != std::cmp::Ordering::Less && major_of(version) == major_of(rest)
+        }
         Constraint::Tilde => {
             order != std::cmp::Ordering::Less && first_two(version) == first_two(rest)
         }
@@ -423,7 +442,9 @@ mod tests {
         let file = dir.join("sample-mod.jar");
         fs::write(&file, b"jar").unwrap();
         let disabled = toggle_enabled(&file).unwrap();
-        assert!(disabled.to_string_lossy().ends_with("sample-mod.jar.disabled"));
+        assert!(disabled
+            .to_string_lossy()
+            .ends_with("sample-mod.jar.disabled"));
         assert!(fs::metadata(&disabled).is_ok());
         let restored = toggle_enabled(&disabled).unwrap();
         assert!(restored.ends_with("sample-mod.jar"));

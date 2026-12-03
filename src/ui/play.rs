@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Color32, CollapsingHeader, Label, Layout, RichText, ScrollArea, Slider, TextEdit,
-    Ui, Vec2,
+    self, CollapsingHeader, Color32, Label, Layout, RichText, ScrollArea, Slider, TextEdit, Ui,
+    Vec2,
 };
 
 use super::icons::Icons;
@@ -22,6 +22,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             RichText::new(match app.cfg.profile {
                 ProfileKind::Fabric => format!("Fabric Loader {loader}"),
                 ProfileKind::Vanilla => "Vanilla".to_string(),
+                ProfileKind::Custom => "Свой клиент".to_string(),
             })
             .size(13.0)
             .color(theme::TEXT_FAINT),
@@ -110,6 +111,42 @@ fn left_column(app: &mut App, ui: &mut Ui) {
                     "Офлайн-режим: UUID генерируется из ника автоматически.",
                 );
             });
+            scroll.add_space(10.0);
+
+            widgets::card(scroll, |card_ui| {
+                card_ui.horizontal(|row| {
+                    row.add(Icons::package(18.0, theme::ACCENT));
+                    row.add_space(8.0);
+                    widgets::card_title(row, "СВОЙ КЛИЕНТ");
+                });
+                card_ui.add_space(8.0);
+                let imported = app.paths.custom_client_jar().is_file();
+                if imported {
+                    widgets::chip(
+                        card_ui,
+                        Icons::check(13.0, theme::GOOD),
+                        "Клиент импортирован",
+                        theme::GOOD,
+                    );
+                } else {
+                    widgets::hint(card_ui, "Клиент ещё не импортирован.");
+                }
+                card_ui.add_space(8.0);
+                let import = card_ui.add(
+                    egui::Button::image_and_text(
+                        Icons::folder_plus(15.0, theme::TEXT),
+                        RichText::new("Импортировать клиент (.jar)").size(13.0),
+                    ),
+                );
+                if import.clicked() {
+                    app.import_client();
+                }
+                card_ui.add_space(6.0);
+                widgets::hint(
+                    card_ui,
+                    "Джарка с fabric.mod.json добавится в моды. Полный клиент-джарка заменит стандартный client.jar, и профиль переключится на «Свой клиент».",
+                );
+            });
         });
 }
 
@@ -126,6 +163,7 @@ fn right_column(app: &mut App, ui: &mut Ui) {
                     .selected_text(match app.cfg.profile {
                         ProfileKind::Fabric => format!("Fabric {game_version}"),
                         ProfileKind::Vanilla => format!("Vanilla {game_version}"),
+                        ProfileKind::Custom => "Свой клиент".to_string(),
                     })
                     .width(card_ui.available_width() - 8.0)
                     .show_ui(card_ui, |combo| {
@@ -141,6 +179,13 @@ fn right_column(app: &mut App, ui: &mut Ui) {
                                 &mut app.cfg.profile,
                                 ProfileKind::Vanilla,
                                 format!("Vanilla {game_version}"),
+                            )
+                            .changed();
+                        changed |= combo
+                            .selectable_value(
+                                &mut app.cfg.profile,
+                                ProfileKind::Custom,
+                                "Свой клиент (полный jar)",
                             )
                             .changed();
                     });
@@ -186,6 +231,9 @@ fn right_column(app: &mut App, ui: &mut Ui) {
                             "Fabric Loader запускает игру через KnotClient и подключает моды из папки mods."
                         }
                         ProfileKind::Vanilla => "Запуск ванильной версии без модов.",
+                        ProfileKind::Custom => {
+                            "Игра запускается с импортированным jar вместо стандартного клиента Minecraft."
+                        }
                     },
                 );
             });

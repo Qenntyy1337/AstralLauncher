@@ -17,6 +17,7 @@ pub struct Paths {
     pub mods: PathBuf,
     pub logs: PathBuf,
     pub wallpapers: PathBuf,
+    pub clients: PathBuf,
 }
 
 impl Paths {
@@ -37,6 +38,7 @@ impl Paths {
             mods: base.join("mods"),
             logs: base.join("logs"),
             wallpapers: base.join("wallpapers"),
+            clients: base.join("clients"),
             base,
         }
     }
@@ -55,6 +57,7 @@ impl Paths {
         std::fs::create_dir_all(&self.mods)?;
         std::fs::create_dir_all(&self.logs)?;
         std::fs::create_dir_all(&self.wallpapers)?;
+        std::fs::create_dir_all(&self.clients)?;
         std::fs::create_dir_all(&self.base)?;
         Ok(())
     }
@@ -69,6 +72,10 @@ impl Paths {
 
     pub fn config_file(&self) -> PathBuf {
         self.base.join("launcher-config.json")
+    }
+
+    pub fn custom_client_jar(&self) -> PathBuf {
+        self.clients.join("custom").join("client.jar")
     }
 }
 

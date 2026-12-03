@@ -8,7 +8,11 @@ use crate::backend::mods::{Compat, ModInfo};
 
 pub fn show(app: &mut App, ui: &mut Ui) {
     ui.horizontal(|row| {
-        row.label(RichText::new("Моды").font(theme::bold_font(22.0)).color(theme::TEXT));
+        row.label(
+            RichText::new("Моды")
+                .font(theme::bold_font(22.0))
+                .color(theme::TEXT),
+        );
         row.add_space(8.0);
         row.label(
             RichText::new(format!(
@@ -20,19 +24,34 @@ pub fn show(app: &mut App, ui: &mut Ui) {
             .color(theme::TEXT_FAINT),
         );
         row.with_layout(Layout::right_to_left(egui::Align::Center), |right| {
-            let add_url = widgets::icon_button(right, Icons::link(17.0, theme::TEXT), theme::HOVER, Vec2::new(34.0, 30.0));
+            let add_url = widgets::icon_button(
+                right,
+                Icons::link(17.0, theme::TEXT),
+                theme::HOVER,
+                Vec2::new(34.0, 30.0),
+            );
             if add_url.clicked() {
                 app.show_mod_url = !app.show_mod_url;
             }
             add_url.on_hover_text("Добавить мод по ссылке");
 
-            let add_file = widgets::icon_button(right, Icons::folder_plus(17.0, theme::TEXT), theme::HOVER, Vec2::new(34.0, 30.0));
+            let add_file = widgets::icon_button(
+                right,
+                Icons::folder_plus(17.0, theme::TEXT),
+                theme::HOVER,
+                Vec2::new(34.0, 30.0),
+            );
             if add_file.clicked() {
                 app.pick_mod_files();
             }
             add_file.on_hover_text("Добавить .jar файлы");
 
-            let refresh = widgets::icon_button(right, Icons::refresh(17.0, theme::TEXT), theme::HOVER, Vec2::new(34.0, 30.0));
+            let refresh = widgets::icon_button(
+                right,
+                Icons::refresh(17.0, theme::TEXT),
+                theme::HOVER,
+                Vec2::new(34.0, 30.0),
+            );
             if refresh.clicked() {
                 app.rescan_mods();
                 app.push_log("Список модов обновлён");
@@ -43,10 +62,20 @@ pub fn show(app: &mut App, ui: &mut Ui) {
     ui.add_space(6.0);
 
     if crate::backend::mods::fabric_api_present(&app.mods_cache) {
-        widgets::chip(ui, Icons::check(13.0, theme::GOOD), "Fabric API найден", theme::GOOD);
+        widgets::chip(
+            ui,
+            Icons::check(13.0, theme::GOOD),
+            "Fabric API найден",
+            theme::GOOD,
+        );
     } else {
         ui.horizontal(|row| {
-            widgets::chip(row, Icons::alert(13.0, theme::WARN), "Fabric API не найден", theme::WARN);
+            widgets::chip(
+                row,
+                Icons::alert(13.0, theme::WARN),
+                "Fabric API не найден",
+                theme::WARN,
+            );
             widgets::hint(row, "Большинство Fabric-модов требуют Fabric API");
         });
     }
@@ -65,11 +94,21 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                 if input.lost_focus() && row.input(|state| state.key_pressed(egui::Key::Enter)) {
                     app.download_mod_url();
                 }
-                let go = widgets::icon_button(row, Icons::download(16.0, theme::ACCENT), theme::HOVER, Vec2::new(34.0, 30.0));
+                let go = widgets::icon_button(
+                    row,
+                    Icons::download(16.0, theme::ACCENT),
+                    theme::HOVER,
+                    Vec2::new(34.0, 30.0),
+                );
                 if go.clicked() {
                     app.download_mod_url();
                 }
-                let close = widgets::icon_button(row, Icons::x(16.0, theme::TEXT_DIM), theme::HOVER, Vec2::new(34.0, 30.0));
+                let close = widgets::icon_button(
+                    row,
+                    Icons::x(16.0, theme::TEXT_DIM),
+                    theme::HOVER,
+                    Vec2::new(34.0, 30.0),
+                );
                 if close.clicked() {
                     app.show_mod_url = false;
                 }
@@ -111,23 +150,29 @@ fn render_mod_row(ui: &mut Ui, app: &mut App, info: ModInfo) {
         card.horizontal(|row| {
             row.vertical(|texts| {
                 texts.horizontal(|top| {
-                    top.add(
-                        Label::new(
-                            RichText::new(info.name.clone())
-                                .font(theme::bold_font(14.5))
-                                .color(theme::TEXT),
-                        ),
-                    );
+                    top.add(Label::new(
+                        RichText::new(info.name.clone())
+                            .font(theme::bold_font(14.5))
+                            .color(theme::TEXT),
+                    ));
                     if !info.version.is_empty() {
                         top.add_space(6.0);
-                        top.label(RichText::new(format!("v{}", info.version)).size(12.0).color(theme::TEXT_DIM));
+                        top.label(
+                            RichText::new(format!("v{}", info.version))
+                                .size(12.0)
+                                .color(theme::TEXT_DIM),
+                        );
                     }
                     if info.fabric_api {
                         top.add_space(6.0);
                         top.add(Icons::puzzle(13.0, theme::ACCENT));
                     }
                 });
-                texts.label(RichText::new(describe(&info)).size(11.5).color(theme::TEXT_FAINT));
+                texts.label(
+                    RichText::new(describe(&info))
+                        .size(11.5)
+                        .color(theme::TEXT_FAINT),
+                );
                 match &info.compat {
                     Compat::Incompatible(reason) => {
                         texts.label(
@@ -156,7 +201,11 @@ fn render_mod_row(ui: &mut Ui, app: &mut App, info: ModInfo) {
                             app.push_log(format!(
                                 "Мод «{}»: {}",
                                 info.name,
-                                if enabled { "включён" } else { "выключен" }
+                                if enabled {
+                                    "включён"
+                                } else {
+                                    "выключен"
+                                }
                             ));
                         }
                         Err(err) => {
@@ -169,10 +218,7 @@ fn render_mod_row(ui: &mut Ui, app: &mut App, info: ModInfo) {
 
                 let trash = widgets::icon_button(
                     right,
-                    Icons::trash(
-                        15.0,
-                        if armed { theme::BAD } else { theme::TEXT_DIM },
-                    ),
+                    Icons::trash(15.0, if armed { theme::BAD } else { theme::TEXT_DIM }),
                     theme::BAD_SOFT,
                     Vec2::new(30.0, 28.0),
                 );
@@ -192,14 +238,23 @@ fn render_mod_row(ui: &mut Ui, app: &mut App, info: ModInfo) {
                         app.delete_armed = Some(info.path.clone());
                     }
                 }
-                trash.on_hover_text(if armed { "Нажмите ещё раз для удаления" } else { "Удалить мод" });
+                trash.on_hover_text(if armed {
+                    "Нажмите ещё раз для удаления"
+                } else {
+                    "Удалить мод"
+                });
 
                 if armed {
                     right.label(RichText::new("Удалить?").size(12.0).color(theme::BAD));
                 }
 
                 if info.compat == Compat::Ok {
-                    widgets::chip(right, Icons::shield(13.0, theme::GOOD), "Совместим", theme::GOOD);
+                    widgets::chip(
+                        right,
+                        Icons::shield(13.0, theme::GOOD),
+                        "Совместим",
+                        theme::GOOD,
+                    );
                 }
             });
         });

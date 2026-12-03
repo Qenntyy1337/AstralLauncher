@@ -19,6 +19,7 @@ pub enum TabSide {
 pub enum ProfileKind {
     Fabric,
     Vanilla,
+    Custom,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

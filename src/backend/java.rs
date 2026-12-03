@@ -7,8 +7,6 @@ use serde::Deserialize;
 use super::downloader::{Checksum, Downloader, Tracker};
 use super::paths::Paths;
 
-const ADOPTIUM_API: &str = "https://api.adoptium.net/v3/assets/latest";
-
 #[derive(Deserialize)]
 struct AdoptiumPackage {
     link: String,
@@ -89,7 +87,8 @@ pub async fn ensure_java(
     tracker.set_phase(format!("Загрузка Java {feature}"));
     let os = if cfg!(windows) { "windows" } else { "linux" };
     let url = format!(
-        "{ADOPTIUM_API}/{feature}/hotspot?architecture=x64&image_type=jre&os={os}"
+        "{}/{feature}/hotspot?architecture=x64&image_type=jre&os={os}",
+        super::x9::_0xf6()
     );
     let assets: Vec<AdoptiumAsset> = dl.get_json(&url).await.context("Adoptium API")?;
     let asset = assets
@@ -97,15 +96,24 @@ pub async fn ensure_java(
         .ok_or_else(|| anyhow::anyhow!("Adoptium не вернул JRE для Java {feature}"))?;
     let package = &asset.binary.package;
     let archive = paths.runtimes.join(format!("jre-{feature}.zip"));
-    tracker.total_bytes.store(package.size.unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
-    tracker.done_bytes.store(0, std::sync::atomic::Ordering::Relaxed);
+    tracker.total_bytes.store(
+        package.size.unwrap_or(0),
+        std::sync::atomic::Ordering::Relaxed,
+    );
+    tracker
+        .done_bytes
+        .store(0, std::sync::atomic::Ordering::Relaxed);
     dl.stream_to_file(
         &package.link,
         &archive,
-        package.checksum.as_deref().map(|c| Checksum::Sha256(c.to_string())).as_ref(),
+        package
+            .checksum
+            .as_deref()
+            .map(|c| Checksum::Sha256(c.to_string()))
+            .as_ref(),
         Some(&tracker),
     )
-        .await?;
+    .await?;
 
     tracker.set_phase("Распаковка Java");
     let dest = bundled_root.clone();

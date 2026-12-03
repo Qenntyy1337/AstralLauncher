@@ -1,6 +1,6 @@
 use eframe::egui::{
-    self, Color32, Frame, Layout, Margin, Pos2, ProgressBar, Response, Rounding, RichText,
-    Sense, Spinner, Ui, Vec2,
+    self, Color32, Frame, Layout, Margin, Pos2, ProgressBar, Response, RichText, Rounding, Sense,
+    Spinner, Ui, Vec2,
 };
 
 use super::theme;
@@ -17,15 +17,27 @@ pub fn card<R>(ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 pub fn card_title(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(theme::bold_font(13.0)).color(theme::TEXT_FAINT));
+    ui.label(
+        RichText::new(text)
+            .font(theme::bold_font(13.0))
+            .color(theme::TEXT_FAINT),
+    );
 }
 
 pub fn h1(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(theme::bold_font(28.0)).color(theme::TEXT));
+    ui.label(
+        RichText::new(text)
+            .font(theme::bold_font(28.0))
+            .color(theme::TEXT),
+    );
 }
 
 pub fn section(ui: &mut Ui, text: &str) {
-    ui.label(RichText::new(text).font(theme::bold_font(17.0)).color(theme::TEXT));
+    ui.label(
+        RichText::new(text)
+            .font(theme::bold_font(17.0))
+            .color(theme::TEXT),
+    );
 }
 
 pub fn hint(ui: &mut Ui, text: &str) {
@@ -52,12 +64,7 @@ pub enum LaunchState {
     Running,
 }
 
-pub fn launch_button(
-    ui: &mut Ui,
-    label: &str,
-    icon: egui::Image,
-    state: LaunchState,
-) -> Response {
+pub fn launch_button(ui: &mut Ui, label: &str, icon: egui::Image, state: LaunchState) -> Response {
     let width = ui.available_width();
     let height = 50.0;
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
@@ -72,11 +79,9 @@ pub fn launch_button(
         base
     };
     ui.painter().rect_filled(rect, Rounding::same(14.0), fill);
-    let galley = ui.painter().layout_no_wrap(
-        label.to_string(),
-        theme::bold_font(16.5),
-        Color32::WHITE,
-    );
+    let galley =
+        ui.painter()
+            .layout_no_wrap(label.to_string(), theme::bold_font(16.5), Color32::WHITE);
     let icon_size = 17.0;
     let total = galley.size().x + icon_size + 10.0;
     let start_x = rect.center().x - total / 2.0;
@@ -125,7 +130,11 @@ pub fn chip(ui: &mut Ui, icon: egui::Image, text: &str, color: Color32) {
 
 pub fn progress_view(ui: &mut Ui, snapshot: &TrackerSnapshot, busy: bool) {
     ui.horizontal(|row| {
-        row.label(RichText::new(snapshot.phase.clone()).size(13.0).color(theme::TEXT));
+        row.label(
+            RichText::new(snapshot.phase.clone())
+                .size(13.0)
+                .color(theme::TEXT),
+        );
         if busy && snapshot.total_bytes == 0 {
             row.add(Spinner::new().size(14.0));
         }

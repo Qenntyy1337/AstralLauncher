@@ -1,4 +1,7 @@
-use eframe::egui::{self, Color32, FontData, FontDefinitions, FontFamily, FontId, Shadow, Stroke, TextStyle, Vec2, Visuals};
+use eframe::egui::{
+    self, Color32, FontData, FontDefinitions, FontFamily, FontId, Shadow, Stroke, TextStyle, Vec2,
+    Visuals,
+};
 
 pub const ACCENT: Color32 = Color32::from_rgb(79, 140, 255);
 pub const ACCENT_HOVER: Color32 = Color32::from_rgb(104, 158, 255);
@@ -38,20 +41,24 @@ pub fn bold_font(size: f32) -> FontId {
 }
 
 pub fn install(ctx: &egui::Context) {
+    install_fonts(ctx);
+    install_style(ctx);
+}
+
+fn install_fonts(ctx: &egui::Context) {
     let mut fonts = FontDefinitions::default();
-    fonts
-        .font_data
-        .insert("liberation".to_string(), FontData::from_static(FONT_REGULAR));
-    fonts
-        .font_data
-        .insert("liberation-bold".to_string(), FontData::from_static(FONT_BOLD));
+    fonts.font_data.insert(
+        "liberation".to_string(),
+        FontData::from_static(FONT_REGULAR),
+    );
+    fonts.font_data.insert(
+        "liberation-bold".to_string(),
+        FontData::from_static(FONT_BOLD),
+    );
     fonts
         .font_data
         .insert("dejavu-mono".to_string(), FontData::from_static(FONT_MONO));
-    let proportional = fonts
-        .families
-        .entry(FontFamily::Proportional)
-        .or_default();
+    let proportional = fonts.families.entry(FontFamily::Proportional).or_default();
     proportional.insert(0, "liberation".to_string());
     fonts.families.insert(
         FontFamily::Name(BOLD_FAMILY.into()),
@@ -60,7 +67,9 @@ pub fn install(ctx: &egui::Context) {
     let monospace = fonts.families.entry(FontFamily::Monospace).or_default();
     monospace.insert(0, "dejavu-mono".to_string());
     ctx.set_fonts(fonts);
+}
 
+fn install_style(ctx: &egui::Context) {
     let mut visuals = Visuals::dark();
     visuals.panel_fill = Color32::TRANSPARENT;
     visuals.window_fill = CARD;

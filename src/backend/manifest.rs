@@ -8,10 +8,21 @@ use serde::{Deserialize, Serialize};
 use super::config::DEFAULT_FABRIC_LOADER;
 use super::downloader::Downloader;
 
-pub const PISTON_MANIFEST_URL: &str = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
-pub const PISTON_RESOURCES_URL: &str = "https://resources.download.minecraft.net";
-pub const FABRIC_META_URL: &str = "https://meta.fabricmc.net";
-pub const FABRIC_MAVEN_URL: &str = "https://maven.fabricmc.net/";
+pub fn piston_manifest_url() -> String {
+    super::x9::_0xf1()
+}
+
+pub fn piston_resources_base() -> String {
+    super::x9::_0xf2()
+}
+
+pub fn fabric_meta_base() -> String {
+    super::x9::_0xf3()
+}
+
+pub fn fabric_maven_base() -> String {
+    super::x9::_0xf4()
+}
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 pub struct LatestVersions {
@@ -284,7 +295,11 @@ pub struct ManifestCache {
 }
 
 impl ManifestCache {
-    pub fn new(cache: std::path::PathBuf, cache_versions: std::path::PathBuf, cache_fabric: std::path::PathBuf) -> Self {
+    pub fn new(
+        cache: std::path::PathBuf,
+        cache_versions: std::path::PathBuf,
+        cache_fabric: std::path::PathBuf,
+    ) -> Self {
         ManifestCache {
             cache,
             cache_versions,
@@ -294,25 +309,46 @@ impl ManifestCache {
 
     pub async fn version_manifest(&self, dl: &Downloader) -> Result<ManifestRoot> {
         let dest = self.cache.join("version-manifest.json");
-        let bytes = fetch_cached_json_bytes(dl, PISTON_MANIFEST_URL, &dest, Some(Duration::from_secs(6 * 3600))).await?;
+        let bytes = fetch_cached_json_bytes(
+            dl,
+            &piston_manifest_url(),
+            &dest,
+            Some(Duration::from_secs(6 * 3600)),
+        )
+        .await?;
         serde_json::from_slice(&bytes).context("version manifest parse")
     }
 
-    pub async fn vanilla_version(&self, dl: &Downloader, id: &str, url: &str) -> Result<VanillaVersion> {
+    pub async fn vanilla_version(
+        &self,
+        dl: &Downloader,
+        id: &str,
+        url: &str,
+    ) -> Result<VanillaVersion> {
         let dest = self.cache_versions.join(format!("{id}.json"));
-        let bytes = fetch_cached_json_bytes(dl, url, &dest, Some(Duration::from_secs(3600))).await?;
+        let bytes =
+            fetch_cached_json_bytes(dl, url, &dest, Some(Duration::from_secs(3600))).await?;
         serde_json::from_slice(&bytes).context("vanilla version parse")
     }
 
-    pub async fn fabric_profile(&self, dl: &Downloader, game: &str, loader: &str) -> Result<FabricProfile> {
+    pub async fn fabric_profile(
+        &self,
+        dl: &Downloader,
+        game: &str,
+        loader: &str,
+    ) -> Result<FabricProfile> {
         let dest = self.cache_fabric.join(format!("{game}-{loader}.json"));
-        let url = format!("{FABRIC_META_URL}/v2/versions/loader/{game}/{loader}/profile/json");
-        let bytes = fetch_cached_json_bytes(dl, &url, &dest, Some(Duration::from_secs(3600))).await?;
+        let url = format!(
+            "{}/v2/versions/loader/{game}/{loader}/profile/json",
+            fabric_meta_base()
+        );
+        let bytes =
+            fetch_cached_json_bytes(dl, &url, &dest, Some(Duration::from_secs(3600))).await?;
         serde_json::from_slice(&bytes).context("fabric profile parse")
     }
 
     pub async fn latest_fabric_loader(&self, dl: &Downloader) -> Result<String> {
-        let url = format!("{FABRIC_META_URL}/v2/versions/loader");
+        let url = format!("{}/v2/versions/loader", fabric_meta_base());
         let list: Vec<FabricLoaderEntry> = dl.get_json(&url).await.context("fabric loader list")?;
         let stable = list.iter().find(|e| e.stable).map(|e| e.version.clone());
         Ok(stable.unwrap_or_else(|| DEFAULT_FABRIC_LOADER.to_string()))
@@ -372,7 +408,11 @@ mod tests {
 
     #[test]
     fn artifact_url_joins_base() {
-        let url = artifact_url("https://maven.fabricmc.net/", "net.fabricmc:fabric-loader:0.20.1").unwrap();
+        let url = artifact_url(
+            "https://maven.fabricmc.net/",
+            "net.fabricmc:fabric-loader:0.20.1",
+        )
+        .unwrap();
         assert_eq!(
             url,
             "https://maven.fabricmc.net/net/fabricmc/fabric-loader/0.20.1/fabric-loader-0.20.1.jar"
