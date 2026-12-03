@@ -17,7 +17,7 @@ use crate::backend::manifest::ManifestCache;
 use crate::backend::mods;
 use crate::backend::paths::{open_in_explorer, Paths};
 use crate::backend::{Event, Phase};
-use crate::ui::{icons::Icons, mods_tab, play, settings, theme};
+use crate::ui::{icons::Icons, mods_tab, play, settings, snow, theme};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
@@ -44,12 +44,11 @@ pub struct App {
     pub tab: Tab,
     pub mods_cache: Vec<mods::ModInfo>,
     pub loader_version: String,
-    pub release_versions: Vec<String>,
-    pub latest_release: String,
     pub wallpaper_texture: Option<TextureHandle>,
     pub wallpaper_previews: [Option<TextureHandle>; 3],
     pub wallpaper_key: String,
     pub wallpaper_failed: bool,
+    pub snow: snow::Snow,
     pub dirty: bool,
     pub dirty_at: Option<Instant>,
     pub show_mod_url: bool,
@@ -90,12 +89,11 @@ impl App {
             tab: Tab::Play,
             mods_cache: Vec::new(),
             loader_version: cfg.fabric_loader.clone(),
-            release_versions: vec![cfg.game_version.clone()],
-            latest_release: String::new(),
             wallpaper_texture: None,
             wallpaper_previews: [None, None, None],
             wallpaper_key: String::new(),
             wallpaper_failed: false,
+            snow: snow::Snow::new(),
             dirty: false,
             dirty_at: None,
             show_mod_url: false,
@@ -107,7 +105,7 @@ impl App {
             paths,
             rt,
         };
-        app.push_log("AstralLauncher запущен");
+        app.push_log("Astral Client запущен");
         app.push_log(format!(
             "Профиль {profile_label}, версия Minecraft {}",
             app.cfg.game_version
@@ -131,17 +129,12 @@ impl App {
                 paths.cache_versions.clone(),
                 paths.cache_fabric.clone(),
             );
-            let mut versions = vec![cfg.game_version.clone()];
-            let mut latest = String::new();
-            let mut loader = cfg.fabric_loader.clone();
             match cache.version_manifest(&dl).await {
                 Ok(root) => {
-                    latest = root.latest.release.clone();
-                    for id in root.stable_release_ids(12) {
-                        if id != cfg.game_version && !versions.contains(&id) {
-                            versions.push(id);
-                        }
-                    }
+                    let _ = tx.send(Event::Log(format!(
+                        "Версия лаунчера: Minecraft {}. Последний релиз Mojang: {}",
+                        cfg.game_version, root.latest.release
+                    )));
                 }
                 Err(err) => {
                     let _ = tx.send(Event::Log(format!(
@@ -150,14 +143,16 @@ impl App {
                 }
             }
             match cache.latest_fabric_loader(&dl).await {
-                Ok(version) => loader = version,
+                Ok(version) => {
+                    let _ = tx.send(Event::LoaderVersion(version));
+                }
                 Err(err) => {
                     let _ = tx.send(Event::Log(format!(
-                        "Fabric Meta недоступен, используется {loader}: {err:#}"
+                        "Fabric Meta недоступен, используется {}: {err:#}",
+                        cfg.fabric_loader
                     )));
                 }
             }
-            let _ = tx.send(Event::Versions(versions, latest, loader));
         });
     }
 
@@ -302,6 +297,13 @@ impl App {
         }
     }
 
+    pub fn open_mods_dir(&mut self) {
+        let _ = std::fs::create_dir_all(&self.paths.mods);
+        if let Err(err) = open_in_explorer(&self.paths.mods) {
+            self.status_error = Some(format!("Не удалось открыть папку модов: {err:#}"));
+        }
+    }
+
     pub fn pick_custom_wallpaper(&mut self) {
         if let Some(file) = rfd::FileDialog::new()
             .set_title("Выберите изображение обоев")
@@ -354,25 +356,29 @@ impl App {
                 self.status_error = Some(text.clone());
                 self.push_log(format!("[ОШИБКА] {text}"));
             }
-            Event::Launched(pid) => self.push_log(format!("Игра запущена (PID {pid})")),
+            Event::Launched(pid) => {
+                self.push_log(format!(
+                    "Игра запущена (PID {pid}), лаунчер скрывается до завершения Minecraft"
+                ));
+                ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            }
             Event::ProcessExited(code) => {
                 self.phase = Phase::Done;
                 self.tracker = None;
                 self.job_cancel = None;
-                self.push_log(format!("Minecraft завершён (код {code:?})"));
+                self.push_log(format!(
+                    "Minecraft завершён (код {code:?}), лаунчер снова на экране"
+                ));
+                ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(ViewportCommand::Focus);
             }
-            Event::Versions(versions, latest, loader) => {
-                self.latest_release = latest;
+            Event::LoaderVersion(loader) => {
                 if !loader.is_empty() && loader != self.cfg.fabric_loader {
                     self.cfg.fabric_loader = loader.clone();
                     self.touch();
                 }
                 self.loader_version = loader.clone();
-                self.release_versions = versions;
-                self.push_log(format!(
-                    "Fabric Loader: {loader}; последний релиз Minecraft: {}",
-                    self.latest_release
-                ));
+                self.push_log(format!("Fabric Loader: {loader}"));
                 self.rescan_mods();
             }
             Event::ModsChanged => self.rescan_mods(),
@@ -391,32 +397,25 @@ impl App {
 
     fn ensure_wallpaper(&mut self, ctx: &egui::Context) {
         if self.wallpaper_previews.iter().all(Option::is_none) {
-            let sources: [(&str, &[u8]); 3] = [
+            let sources: [(&str, &str); 3] = [
                 (
-                    "astral-preview-nebula",
-                    include_bytes!("../assets/wallpapers/nebula.jpg"),
+                    "astral-preview-winter-forest",
+                    include_str!("../assets/wallpapers/winter-forest.svg"),
                 ),
                 (
-                    "astral-preview-deep-space",
-                    include_bytes!("../assets/wallpapers/deep-space.jpg"),
+                    "astral-preview-winter-evening",
+                    include_str!("../assets/wallpapers/winter-evening.svg"),
                 ),
                 (
-                    "astral-preview-midnight-grid",
-                    include_bytes!("../assets/wallpapers/midnight-grid.jpg"),
+                    "astral-preview-winter-night",
+                    include_str!("../assets/wallpapers/winter-night.svg"),
                 ),
             ];
-            for (index, (name, bytes)) in sources.into_iter().enumerate() {
-                if let Ok(decoded) = image::load_from_memory(bytes) {
-                    let rgba = decoded.to_rgba8();
-                    let small = image::imageops::resize(
-                        &rgba,
-                        320,
-                        200,
-                        image::imageops::FilterType::Triangle,
-                    );
-                    let size = [small.width() as usize, small.height() as usize];
+            for (index, (name, source)) in sources.into_iter().enumerate() {
+                if let Some(rgba) = render_svg_wallpaper(source, 320, 200) {
+                    let size = [rgba.width() as usize, rgba.height() as usize];
                     let color_image =
-                        egui::ColorImage::from_rgba_unmultiplied(size, small.as_raw());
+                        egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
                     self.wallpaper_previews[index] =
                         Some(ctx.load_texture(name, color_image, TextureOptions::LINEAR));
                 }
@@ -430,9 +429,9 @@ impl App {
             return;
         }
         let key = match self.cfg.wallpaper {
-            WallpaperChoice::Nebula => "builtin:nebula".to_string(),
-            WallpaperChoice::DeepSpace => "builtin:deep-space".to_string(),
-            WallpaperChoice::MidnightGrid => "builtin:midnight-grid".to_string(),
+            WallpaperChoice::WinterForest => "builtin:winter-forest".to_string(),
+            WallpaperChoice::WinterEvening => "builtin:winter-evening".to_string(),
+            WallpaperChoice::WinterNight => "builtin:winter-night".to_string(),
             WallpaperChoice::Custom => format!(
                 "custom:{}",
                 self.cfg
@@ -447,36 +446,53 @@ impl App {
         if !needs_rebuild {
             return;
         }
-        let bytes: Vec<u8> = match self.cfg.wallpaper {
-            WallpaperChoice::Nebula => include_bytes!("../assets/wallpapers/nebula.jpg").to_vec(),
-            WallpaperChoice::DeepSpace => {
-                include_bytes!("../assets/wallpapers/deep-space.jpg").to_vec()
-            }
-            WallpaperChoice::MidnightGrid => {
-                include_bytes!("../assets/wallpapers/midnight-grid.jpg").to_vec()
-            }
+        self.wallpaper_key = key;
+        let rendered = match self.cfg.wallpaper {
+            WallpaperChoice::WinterForest => render_rounded_svg_wallpaper(
+                include_str!("../assets/wallpapers/winter-forest.svg"),
+                1920,
+                1080,
+            ),
+            WallpaperChoice::WinterEvening => render_rounded_svg_wallpaper(
+                include_str!("../assets/wallpapers/winter-evening.svg"),
+                1920,
+                1080,
+            ),
+            WallpaperChoice::WinterNight => render_rounded_svg_wallpaper(
+                include_str!("../assets/wallpapers/winter-night.svg"),
+                1920,
+                1080,
+            ),
             WallpaperChoice::Custom => self
                 .cfg
                 .custom_wallpaper
                 .as_ref()
                 .and_then(|path| std::fs::read(path).ok())
-                .unwrap_or_else(|| include_bytes!("../assets/wallpapers/nebula.jpg").to_vec()),
+                .and_then(|bytes| load_rounded_image_wallpaper(&bytes, WALLPAPER_RADIUS)),
         };
-        self.wallpaper_key = key;
-        match image::load_from_memory(&bytes) {
-            Ok(decoded) => {
-                let mut rgba = decoded.to_rgba8();
-                round_corners(&mut rgba, WALLPAPER_RADIUS);
-                let size = [rgba.width() as usize, rgba.height() as usize];
-                let color_image = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
+        match rendered {
+            Some(color_image) => {
                 self.wallpaper_texture =
                     Some(ctx.load_texture("astral-wallpaper", color_image, TextureOptions::LINEAR));
                 self.wallpaper_failed = false;
             }
-            Err(err) => {
+            None => {
                 self.wallpaper_texture = None;
-                self.wallpaper_failed = true;
-                self.push_log(format!("Не удалось загрузить обои: {err}"));
+                if !self.wallpaper_failed {
+                    self.push_log("Не удалось загрузить обои, использую зимний лес");
+                    self.wallpaper_failed = true;
+                }
+                if let Some(fallback) = render_rounded_svg_wallpaper(
+                    include_str!("../assets/wallpapers/winter-forest.svg"),
+                    1920,
+                    1080,
+                ) {
+                    self.wallpaper_texture = Some(ctx.load_texture(
+                        "astral-wallpaper",
+                        fallback,
+                        TextureOptions::LINEAR,
+                    ));
+                }
             }
         }
     }
@@ -548,7 +564,7 @@ impl App {
                         );
                         row.add_space(10.0);
                         row.label(
-                            RichText::new("AstralLauncher")
+                            RichText::new("Astral Client")
                                 .font(theme::bold_font(15.0))
                                 .color(theme::TEXT),
                         );
@@ -768,6 +784,46 @@ fn round_corners(image: &mut image::RgbaImage, radius: f32) {
     }
 }
 
+fn render_svg_wallpaper(source: &str, width: u32, height: u32) -> Option<image::RgbaImage> {
+    use resvg::usvg::TreeParsing;
+    let options = resvg::usvg::Options::default();
+    let usvg_tree = resvg::usvg::Tree::from_str(source, &options).ok()?;
+    let tree = resvg::Tree::from_usvg(&usvg_tree);
+    let svg_width = tree.size.width();
+    let svg_height = tree.size.height();
+    if svg_width <= 0.0 || svg_height <= 0.0 {
+        return None;
+    }
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)?;
+    let scale = resvg::tiny_skia::Transform::from_scale(
+        width as f32 / svg_width,
+        height as f32 / svg_height,
+    );
+    tree.render(scale, &mut pixmap.as_mut());
+    image::RgbaImage::from_raw(width, height, pixmap.take())
+}
+
+fn render_rounded_svg_wallpaper(source: &str, width: u32, height: u32) -> Option<egui::ColorImage> {
+    let mut rgba = render_svg_wallpaper(source, width, height)?;
+    round_corners(&mut rgba, WALLPAPER_RADIUS);
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        rgba.as_raw(),
+    ))
+}
+
+fn load_rounded_image_wallpaper(bytes: &[u8], radius: f32) -> Option<egui::ColorImage> {
+    let decoded = image::load_from_memory(bytes).ok()?;
+    let mut rgba = decoded.to_rgba8();
+    round_corners(&mut rgba, radius);
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        size,
+        rgba.as_raw(),
+    ))
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         while let Ok(event) = self.events_rx.try_recv() {
@@ -780,12 +836,12 @@ impl eframe::App for App {
                 }
             }
         }
-        if self.phase.busy() || self.phase == Phase::Running {
-            ctx.request_repaint_after(Duration::from_millis(150));
-        }
         self.ensure_wallpaper(ctx);
         self.show_titlebar(ctx);
         self.show_sidebar(ctx);
         self.show_content(ctx);
+        self.snow.update(ctx);
+        self.snow.paint(ctx);
+        ctx.request_repaint_after(Duration::from_millis(16));
     }
 }
